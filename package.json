@@ -1,0 +1,8 @@
+{
+  "name": "terra-patch-editor",
+  "private": true,
+  "description": "Browser-based preset editor for the SOMA TERRA synthesizer",
+  "scripts": {
+    "test": "node --test"
+  }
+}
