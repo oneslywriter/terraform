@@ -737,11 +737,26 @@
     render();
   }
 
-  function confirmLoss(what) {
-    return confirm(what + ' has changes that haven’t been exported. Replace them?');
+  // Asks before anything unexported is thrown away. The dialog is modal, so
+  // nothing else changes until it is answered; `then` runs on yes.
+  function ask(question, yes, then) {
+    ui.askText.textContent = question;
+    ui.askYes.textContent = yes;
+    ui.ask.returnValue = '';
+    ui.ask.onclose = function () {
+      if (ui.ask.returnValue === 'yes') then();
+    };
+    ui.ask.showModal();
   }
 
-  function patchAction(name) {
+  function askLoss(what, yes, then) {
+    ask(what + ' has changes that haven’t been exported. ' + yes + ' anyway?', yes, then);
+  }
+
+  // Actions that replace the selected slot, and the word for doing so.
+  var REPLACING = { paste: 'Replace', init: 'Replace', clear: 'Clear' };
+
+  function patchAction(name, sure) {
     var b = state.bank, s = state.slot;
     var row = state.mem.patches[b];
     var cur = row[s];
@@ -749,13 +764,21 @@
     var src = clip ? state.mem.patches[clip.bank][clip.slot] : null;
     var here = patchLabel(b, s);
 
+    if (!sure && REPLACING[name] && cur && patchDirty(b, s) && (clip || name !== 'paste')) {
+      askLoss(here, REPLACING[name], function () { patchAction(name, true); });
+      return;
+    }
+
     switch (name) {
       case 'export':
         if (!cur) return;
-        download(S.patchFile(cur), S.patchFileName(b, s));
-        state.saved.patches[b][s] = S.clonePatch(cur);
-        setStatus('Exported ' + here + ' as ' + S.patchFileName(b, s) + '.');
-        break;
+        var file = S.patchFileName(b, s), copy = S.clonePatch(cur);
+        save(S.patchFile(cur), file, function (note) {
+          state.saved.patches[b][s] = copy;
+          setStatus('Exported ' + here + ' as ' + file + '.' + note);
+          render();
+        });
+        return;
 
       case 'copy':
         if (!cur) return;
@@ -765,7 +788,6 @@
 
       case 'paste':
         if (!clip) return;
-        if (cur && patchDirty(b, s) && !confirmLoss(here)) return;
         row[s] = S.clonePatch(src);
         followShifter();
         break;
@@ -806,12 +828,10 @@
         break;
 
       case 'clear':
-        if (cur && patchDirty(b, s) && !confirmLoss(here)) return;
         row[s] = null;
         break;
 
       case 'init':
-        if (cur && patchDirty(b, s) && !confirmLoss(here)) return;
         row[s] = S.newPatch();
         followShifter();
         break;
@@ -819,7 +839,7 @@
     render();
   }
 
-  function shifterAction(name) {
+  function shifterAction(name, sure) {
     var b = state.sBank, p = state.sPreset;
     var row = state.mem.shifters[b];
     var cur = row[p];
@@ -827,13 +847,21 @@
     var src = clip ? state.mem.shifters[clip.bank][clip.preset] : null;
     var here = 'Pitch shifter ' + shifterLabel(b, p);
 
+    if (!sure && REPLACING[name] && cur && shifterDirty(b, p) && (clip || name !== 'paste')) {
+      askLoss(here, REPLACING[name], function () { shifterAction(name, true); });
+      return;
+    }
+
     switch (name) {
       case 'export':
         if (!cur) return;
-        download(S.shifterFile(cur), S.shifterFileName(b, p));
-        state.saved.shifters[b][p] = S.cloneShifter(cur);
-        setStatus('Exported ' + here.toLowerCase() + ' as ' + S.shifterFileName(b, p) + '.');
-        break;
+        var file = S.shifterFileName(b, p), copy = S.cloneShifter(cur);
+        save(S.shifterFile(cur), file, function (note) {
+          state.saved.shifters[b][p] = copy;
+          setStatus('Exported ' + here.toLowerCase() + ' as ' + file + '.' + note);
+          render();
+        });
+        return;
 
       case 'copy':
         if (!cur) return;
@@ -843,7 +871,6 @@
 
       case 'paste':
         if (!clip) return;
-        if (cur && shifterDirty(b, p) && !confirmLoss(here)) return;
         row[p] = S.cloneShifter(src);
         break;
 
@@ -858,12 +885,10 @@
         break;
 
       case 'clear':
-        if (cur && shifterDirty(b, p) && !confirmLoss(here)) return;
         row[p] = null;
         break;
 
       case 'init':
-        if (cur && shifterDirty(b, p) && !confirmLoss(here)) return;
         row[p] = S.newShifter();
         break;
 
@@ -914,13 +939,28 @@
   // Files
   //
 
-  function download(buffer, name) {
+  // Saves through the browser's downloads, unless the page around the editor
+  // supplies window.terraSave(name, bytes): a promise that resolves to true,
+  // or to a sentence to add to the status, once the file is saved, and to
+  // false if saving was cancelled. `done` gets that sentence.
+  function save(buffer, name, done) {
+    var custom = window.terraSave;
+    if (typeof custom === 'function') {
+      Promise.resolve(custom(name, new Uint8Array(buffer))).then(function (result) {
+        if (result === false) setStatus(name + ' wasn’t saved.');
+        else done(typeof result === 'string' ? ' ' + result : '');
+      }, function (e) {
+        setStatus(name + ' couldn’t be saved' + (e && e.message ? ': ' + e.message + '.' : '.'), true);
+      });
+      return;
+    }
     var url = URL.createObjectURL(new Blob([buffer], { type: 'application/octet-stream' }));
     var a = el('a', { href: url, download: name });
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    done('');
   }
 
   function openFile(file) {
@@ -930,13 +970,13 @@
       return;
     }
     file.arrayBuffer().then(function (buf) {
-      importBuffer(buf, file.name);
+      importBuffer(buf, file.name, false);
     }, function () {
       setStatus(file.name + ' could not be read.', true);
     });
   }
 
-  function importBuffer(buf, name) {
+  function importBuffer(buf, name, sure) {
     var r;
     try {
       r = S.readFile(buf);
@@ -948,11 +988,15 @@
 
     var b = state.bank, s = state.slot;
     var warn = r.checksumOk ? '' : ' Its checksum doesn’t match, so the file may be damaged.';
+    var retry = importBuffer.bind(null, buf, name, true);
 
     switch (r.type) {
       case S.TYPE_DUMP:
         var n = dirtyCount();
-        if (n > 0 && !confirm('Opening ' + name + ' replaces everything, including ' + plural(n, 'unexported change') + '. Continue?')) return;
+        if (n > 0 && !sure) {
+          ask('Opening ' + name + ' replaces everything, including ' + plural(n, 'unexported change') + '.', 'Open', retry);
+          return;
+        }
         state.mem = r.memory;
         state.saved = S.cloneMemory(r.memory);
         state.image = r.image;
@@ -970,7 +1014,10 @@
 
       case S.TYPE_PATCH:
         var cur = state.mem.patches[b][s];
-        if (cur && patchDirty(b, s) && !confirmLoss(patchLabel(b, s))) return;
+        if (cur && patchDirty(b, s) && !sure) {
+          askLoss(patchLabel(b, s), 'Replace', retry);
+          return;
+        }
         state.mem.patches[b][s] = r.patch;
         state.saved.patches[b][s] = S.clonePatch(r.patch);
         followShifter();
@@ -980,7 +1027,10 @@
       case S.TYPE_SHIFTER:
         var sb = state.sBank, sp = state.sPreset;
         var cs = state.mem.shifters[sb][sp];
-        if (cs && shifterDirty(sb, sp) && !confirmLoss('Pitch shifter ' + shifterLabel(sb, sp))) return;
+        if (cs && shifterDirty(sb, sp) && !sure) {
+          askLoss('Pitch shifter ' + shifterLabel(sb, sp), 'Replace', retry);
+          return;
+        }
         state.mem.shifters[sb][sp] = r.shifter;
         state.saved.shifters[sb][sp] = S.cloneShifter(r.shifter);
         setStatus('Opened ' + name + ' into pitch shifter ' + shifterLabel(sb, sp) + '.' + warn, !r.checksumOk);
@@ -998,10 +1048,12 @@
 
   function exportAll() {
     if (!state.image || state.checksumSpan === null) return;
-    download(S.dumpFile(state.image, state.checksumSpan, state.mem), S.DUMP_FILE_NAME);
-    state.saved = S.cloneMemory(state.mem);
-    setStatus('Exported all presets as ' + S.DUMP_FILE_NAME + '. To load it on TERRA, hold L and G, then press H.');
-    render();
+    var copy = S.cloneMemory(state.mem);
+    save(S.dumpFile(state.image, state.checksumSpan, state.mem), S.DUMP_FILE_NAME, function (note) {
+      state.saved = copy;
+      setStatus('Exported all presets as ' + S.DUMP_FILE_NAME + '.' + note + ' To load it on TERRA, hold L and G, then press H.');
+      render();
+    });
   }
 
 
@@ -1340,6 +1392,9 @@
     ui.a4 = $('t-a4');
     ui.scale = $('scale');
     ui.useShifter = $('sh-use');
+    ui.ask = $('ask');
+    ui.askText = $('ask-text');
+    ui.askYes = $('ask-yes');
 
     buildPatchGrid();
     buildShifterGrid();
@@ -1357,10 +1412,10 @@
     ui.exportAll.addEventListener('click', exportAll);
 
     ['export', 'copy', 'paste', 'paste-sound', 'paste-tuning', 'swap', 'move', 'revert', 'clear', 'init'].forEach(function (name) {
-      $('p-' + name).addEventListener('click', patchAction.bind(null, name));
+      $('p-' + name).addEventListener('click', function () { patchAction(name, false); });
     });
     ['export', 'copy', 'paste', 'swap', 'revert', 'clear', 'init', 'just', 'use'].forEach(function (name) {
-      $('sh-' + name).addEventListener('click', shifterAction.bind(null, name));
+      $('sh-' + name).addEventListener('click', function () { shifterAction(name, false); });
     });
 
     ui.lowRate.addEventListener('change', function () {

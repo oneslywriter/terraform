@@ -244,6 +244,16 @@
     </main>
   </div>
 
+  <dialog id="ask" class="ask" aria-labelledby="ask-text">
+    <form method="dialog">
+      <p id="ask-text"></p>
+      <div class="actions">
+        <button type="submit" value="no" class="button" autofocus>Cancel</button>
+        <button type="submit" value="yes" id="ask-yes" class="button primary">Replace</button>
+      </div>
+    </form>
+  </dialog>
+
   <footer class="colophon">
     <p>Algorithm names and descriptions come from the SOMA TERRA user manual. Names in quotes there are SOMA's own; the others are short labels drawn from the manual's descriptions. TERRA reads the first <code>TER_B*P**.smp</code>, <code>TER_PS*N*.smp</code> or <code>TERRA_**.smp</code> it finds on the stick, so keep one file of each kind there at a time.</p>
     <p>Based on the TERRA patch editor and file format notes by <a href="https://gitlab.com/cpacejo/terra">Chris Pacejo</a>. Not affiliated with SOMA Laboratory. Everything runs in your browser; no file leaves your computer.</p>
