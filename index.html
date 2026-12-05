@@ -7,256 +7,310 @@
   <link rel="stylesheet" href="css/editor.css">
   <script src="js/smp.js" defer></script>
   <script src="js/algorithms.js" defer></script>
+  <script src="js/scales.js" defer></script>
+  <script src="js/sound.js" defer></script>
   <script src="js/editor.js" defer></script>
 </head>
 <body>
-  <header class="band">
-    <div class="band-inner">
-      <h1 class="wordmark">TERRA <span>patch editor</span></h1>
-      <div class="filebar">
-        <input type="file" id="open" accept=".smp" class="visually-hidden">
-        <label class="button" for="open">Open .smp</label>
-        <p id="file-name" class="file-name">No memory dump loaded</p>
-        <p id="unsaved" class="unsaved" hidden></p>
-        <button type="button" id="export-all" class="button primary" disabled>Export all</button>
-      </div>
+<div id="app" class="app" data-tab="sound" data-side="tuning">
+
+  <header class="top">
+    <h1 class="mark"><span class="mark-tri" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>TERRA <span>patch editor</span></h1>
+    <div class="file">
+      <input type="file" id="open" accept=".smp" class="vh">
+      <label class="key" for="open">Open .smp</label>
+      <span id="file-name" class="file-name">No file open</span>
+      <span id="unsaved" class="unsaved" hidden></span>
+    </div>
+    <p id="status" class="status" role="status">Open TERRA___.smp from the USB stick to edit all 96 presets, or drop a single preset file anywhere.</p>
+    <div class="top-keys">
+      <button type="button" id="undo" class="key icon" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5 2.5 6.5l3 3M2.8 6.5H10a3.5 3.5 0 0 1 0 7H7"/></svg></button>
+      <button type="button" id="redo" class="key icon" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10.5 3.5 3 3-3 3M13.2 6.5H6a3.5 3.5 0 0 0 0 7h3"/></svg></button>
+      <button type="button" id="export-all" class="key lit" disabled>Export all</button>
     </div>
   </header>
 
-  <p id="status" class="status" role="status">Open a memory dump (TERRA___.smp) to work on all 96 presets, or a single preset or pitch shifter file. You can also drop a file anywhere on the page.</p>
-
-  <div class="layout">
-    <nav class="memory" aria-label="Memory">
-      <h2 class="caps">Presets</h2>
+  <nav class="memory" aria-label="Memory">
+    <div class="mem-head">
+      <h2 class="label">Presets</h2>
+      <span id="preset-count" class="count"></span>
+    </div>
+    <div class="grid-wrap">
       <table id="patch-grid" class="grid">
-        <caption class="visually-hidden">Presets by bank. Arrow keys move between presets.</caption>
+        <caption class="vh">Presets by bank. Arrow keys move between presets.</caption>
       </table>
+    </div>
+    <div class="keys" role="toolbar" aria-label="Preset slot">
+      <button type="button" id="p-copy" class="key sm">Copy</button>
+      <button type="button" id="p-paste" class="key sm">Paste</button>
+      <button type="button" id="p-swap" class="key sm">Swap</button>
+      <button type="button" id="p-move" class="key sm" title="Move the copied preset here, shifting the presets in between">Move</button>
+      <button type="button" id="p-paste-sound" class="key sm">Paste sound</button>
+      <button type="button" id="p-paste-tuning" class="key sm">Paste tuning</button>
+      <button type="button" id="p-revert" class="key sm">Revert</button>
+      <button type="button" id="p-clear" class="key sm">Clear</button>
+      <button type="button" id="p-init" class="key sm">Init</button>
+    </div>
 
-      <h2 class="caps">Pitch shifter presets</h2>
+    <div class="mem-head">
+      <h2 class="label">Pitch shifters</h2>
+    </div>
+    <div class="grid-wrap">
       <table id="shifter-grid" class="grid shifters">
-        <caption class="visually-hidden">Pitch shifter presets by bank.</caption>
+        <caption class="vh">Pitch shifter presets by bank.</caption>
       </table>
+    </div>
+    <div class="keys" role="toolbar" aria-label="Pitch shifter slot">
+      <button type="button" id="sh-copy" class="key sm">Copy</button>
+      <button type="button" id="sh-paste" class="key sm">Paste</button>
+      <button type="button" id="sh-swap" class="key sm">Swap</button>
+      <button type="button" id="sh-revert" class="key sm">Revert</button>
+      <button type="button" id="sh-clear" class="key sm">Clear</button>
+      <button type="button" id="sh-init" class="key sm">Init</button>
+    </div>
 
-      <dl class="legend">
-        <div><dt><span class="cell sample filled">P</span></dt><dd>Algorithm group: Polyphonic, Experimental, Bass, Solo</dd></div>
-        <div><dt><span class="cell sample empty"></span></dt><dd>Empty</dd></div>
-        <div><dt><span class="cell sample filled dirty">P</span></dt><dd>Changed since opened or exported</dd></div>
-        <div><dt><span class="cell sample filled clip">P</span></dt><dd>Copied</dd></div>
-        <div><dt><span class="cell sample filled uses"></span></dt><dd>Pitch shifter used by this preset</dd></div>
-      </dl>
-    </nav>
+    <dl class="legend">
+      <div><dt><span class="cell sample">P</span></dt><dd>Polyphonic, Experimental, Bass, Solo</dd></div>
+      <div><dt><span class="cell sample dirty">P</span></dt><dd>Not exported yet</dd></div>
+      <div><dt><span class="cell sample clip">P</span></dt><dd>Copied</dd></div>
+      <div><dt><span class="cell sample uses"></span></dt><dd>Pitch shifter of this preset</dd></div>
+    </dl>
 
-    <main class="sheet">
-      <header class="sheet-head">
-        <p class="caps eyebrow">Preset</p>
-        <h2 id="patch-title" class="patch-title">Bank 1 · A</h2>
-        <p id="patch-sub" class="patch-sub"></p>
-        <div class="actions" role="toolbar" aria-label="Preset">
-          <span class="action-group">
-            <button type="button" id="p-export" class="button primary">Export .smp</button>
-          </span>
-          <span class="action-group">
-            <button type="button" id="p-copy" class="button">Copy</button>
-            <button type="button" id="p-paste" class="button">Paste</button>
-            <button type="button" id="p-paste-sound" class="button">Paste sound</button>
-            <button type="button" id="p-paste-tuning" class="button">Paste tuning</button>
-            <button type="button" id="p-swap" class="button">Swap</button>
-            <button type="button" id="p-move" class="button" title="Move the copied preset here, shifting the presets in between">Move here</button>
-          </span>
-          <span class="action-group">
-            <button type="button" id="p-revert" class="button">Revert</button>
-            <button type="button" id="p-clear" class="button">Clear</button>
-            <button type="button" id="p-init" class="button">Initialize</button>
-          </span>
-        </div>
-      </header>
+    <p class="credits">Based on the TERRA editor and file notes by <a href="https://gitlab.com/cpacejo/terra">Chris Pacejo</a>. Algorithm texts from the TERRA manual. Not affiliated with SOMA Laboratory. Files never leave this browser.</p>
+  </nav>
 
-      <p id="empty-note" class="empty-note" hidden>This preset slot is empty. Initialize it, paste a copied preset, or open a preset file into it.</p>
-
-      <div id="patch-fields">
-        <section class="block" aria-labelledby="h-algorithm">
-          <h3 id="h-algorithm" class="block-title"><span class="num">01</span> Algorithm <span class="hint">On TERRA: hold E and dial the triangle</span></h3>
-          <div class="engine">
-            <table id="matrix" class="matrix">
-              <caption class="visually-hidden">The 32 algorithms: groups across, bottom-row combinations down.</caption>
-            </table>
-
-            <div class="algo">
-              <div class="algo-code">
-                <div id="engine-tri"></div>
-                <label class="led-check">
-                  <input type="checkbox" id="low-rate">
-                  <span>Low sample rate</span>
-                </label>
-                <p class="fine-print">Top position. Halves the DSP clock: everything plays an octave lower and slower, and Echo and Reverb get twice as long.</p>
-              </div>
-              <div class="algo-text">
-                <p id="algo-group" class="caps eyebrow"></p>
-                <h4 id="algo-name" class="algo-name"></h4>
-                <p id="algo-about" class="algo-about"></p>
-                <dl class="facts">
-                  <div id="fact-voices"><dt>Voices</dt><dd id="algo-voices"></dd></div>
-                  <div><dt>Sea</dt><dd id="algo-sea"></dd></div>
-                  <div><dt>Sun</dt><dd id="algo-sun"></dd></div>
-                </dl>
-                <ol id="algo-sensors" class="sensors" aria-label="Sensors A to D"></ol>
-                <p id="algo-note" class="note"></p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section class="block" aria-labelledby="h-variation">
-          <h3 id="h-variation" class="block-title"><span class="num">02</span> Variation <span class="hint">The triangle in play mode</span></h3>
-          <div class="variation">
-            <div id="variation-tri"></div>
-            <ul id="variation-list" class="variation-list"></ul>
-          </div>
-          <p id="variation-combos" class="combos"></p>
-        </section>
-
-        <section class="block" aria-labelledby="h-controls">
-          <h3 id="h-controls" class="block-title"><span class="num">03</span> Knobs, effects, gyroscope</h3>
-          <table class="knobs">
-            <tbody>
-              <tr>
-                <th scope="row"><label for="k-paramDecay">Parameter decay</label></th>
-                <td id="fn-paramDecay" class="fn"></td>
-                <td class="knob"><input type="range" id="k-paramDecay" data-key="paramDecay" min="0" max="255"></td>
-                <td class="value"><output id="o-paramDecay" for="k-paramDecay"></output></td>
-              </tr>
-              <tr>
-                <th scope="row"><label for="k-noteDecay">Note decay</label></th>
-                <td id="fn-noteDecay" class="fn"></td>
-                <td class="knob"><input type="range" id="k-noteDecay" data-key="noteDecay" min="0" max="255"></td>
-                <td class="value"><output id="o-noteDecay" for="k-noteDecay"></output></td>
-              </tr>
-              <tr>
-                <th scope="row"><label for="k-sea">Sea</label></th>
-                <td id="fn-sea" class="fn"></td>
-                <td class="knob"><input type="range" id="k-sea" data-key="sea" min="0" max="255"></td>
-                <td class="value"><output id="o-sea" for="k-sea"></output></td>
-              </tr>
-              <tr>
-                <th scope="row"><label for="k-sun">Sun</label></th>
-                <td id="fn-sun" class="fn"></td>
-                <td class="knob"><input type="range" id="k-sun" data-key="sun" min="0" max="255"></td>
-                <td class="value"><output id="o-sun" for="k-sun"></output></td>
-              </tr>
-              <tr>
-                <th scope="row"><label for="k-fxTime">FX time</label></th>
-                <td id="fn-fxTime" class="fn"></td>
-                <td class="knob"><input type="range" id="k-fxTime" data-key="fxTime" min="0" max="255"></td>
-                <td class="value"><output id="o-fxTime" for="k-fxTime"></output></td>
-              </tr>
-              <tr>
-                <th scope="row"><label for="k-fxMix">FX mix</label></th>
-                <td class="fn">Dry / wet balance</td>
-                <td class="knob"><input type="range" id="k-fxMix" data-key="fxMix" min="0" max="255"></td>
-                <td class="value"><output id="o-fxMix" for="k-fxMix"></output></td>
-              </tr>
-              <tr>
-                <th scope="row"><label for="k-echo">Echo</label></th>
-                <td class="fn">Off: Reverb. On: Echo.</td>
-                <td class="knob" colspan="2">
-                  <label class="led-check"><input type="checkbox" id="k-echo"><span id="echo-state">Reverb</span></label>
-                </td>
-              </tr>
-              <tr>
-                <th scope="row" id="gyro-label">Gyroscope</th>
-                <td id="fn-gyro" class="fn"></td>
-                <td class="knob" colspan="2">
-                  <div id="k-gyro" class="steps" role="radiogroup" aria-labelledby="gyro-label"></div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </section>
-
-        <section class="block" aria-labelledby="h-tuning">
-          <h3 id="h-tuning" class="block-title"><span class="num">04</span> Keyboard tuning <span class="hint">Sensors 1–12</span></h3>
-          <div class="toolbar">
-            <span class="action-group">
-              <button type="button" id="t-revert" class="button">Revert tuning</button>
-              <button type="button" id="t-reset" class="button" title="Sensor 1 = C4, no microtonal offsets">Chromatic</button>
-              <button type="button" id="t-just" class="button" title="Retune to just intonation, with the reference sensor as the tonic">Just intonation</button>
-            </span>
-            <span class="action-group" role="group" aria-label="Transpose">
-              <span class="group-label">Transpose</span>
-              <button type="button" id="t-oct-down" class="button narrow" aria-label="Down an octave">−8ve</button>
-              <button type="button" id="t-down" class="button narrow" aria-label="Down a semitone">−1</button>
-              <button type="button" id="t-up" class="button narrow" aria-label="Up a semitone">+1</button>
-              <button type="button" id="t-oct-up" class="button narrow" aria-label="Up an octave">+8ve</button>
-            </span>
-            <span class="action-group">
-              <label class="inline">A4 = <input type="number" id="t-a4" min="320" max="640" step="0.1" value="440"> Hz</label>
-              <label class="inline">Ratios to
-                <select id="t-ref">
-                  <option value="-1">previous sensor</option>
-                </select>
-              </label>
-            </span>
-          </div>
-          <p id="t-ignored" class="note" hidden></p>
-          <svg id="scale" class="scale" role="img" aria-label="Pitch classes of the twelve sensors within one octave"></svg>
-          <div class="table-scroll">
-            <table id="tuning-table" class="tuning"></table>
-          </div>
-        </section>
-      </div>
-
-      <section class="block" aria-labelledby="h-shifter">
-        <h3 id="h-shifter" class="block-title"><span class="num">05</span> Pitch shifter</h3>
-
-        <div id="shifter-ref" class="shifter-ref">
-          <div id="ref-tri"></div>
-          <div>
-            <p>This preset uses pitch shifter <strong id="ref-name"></strong>.</p>
-            <p class="fine-print">On TERRA: hold the tuning fork and H. The top three positions pick the bank, the bottom row the preset.</p>
-          </div>
-        </div>
-
-        <div class="shifter-head">
-          <h4 class="caps">Editing <span id="sh-name"></span></h4>
-          <button type="button" id="sh-use" class="button" hidden>Use with this preset</button>
-        </div>
-        <div class="toolbar">
-          <span class="action-group">
-            <button type="button" id="sh-export" class="button primary">Export .smp</button>
-          </span>
-          <span class="action-group">
-            <button type="button" id="sh-copy" class="button">Copy</button>
-            <button type="button" id="sh-paste" class="button">Paste</button>
-            <button type="button" id="sh-swap" class="button">Swap</button>
-          </span>
-          <span class="action-group">
-            <button type="button" id="sh-revert" class="button">Revert</button>
-            <button type="button" id="sh-clear" class="button">Clear</button>
-            <button type="button" id="sh-init" class="button">Initialize</button>
-            <button type="button" id="sh-just" class="button">Just intonation</button>
-          </span>
-        </div>
-        <p id="sh-empty" class="empty-note" hidden>This pitch shifter preset is empty, so the pitch shifter leaves notes alone. Initialize it to tune each of the 16 combinations.</p>
-        <div id="shifter-fields" class="table-scroll">
-          <table id="shifter-table" class="tuning"></table>
-        </div>
-      </section>
-    </main>
+  <div class="tabs" role="tablist" aria-label="Editor">
+    <button type="button" role="tab" id="tab-sound" class="tab" data-v="sound" aria-controls="pane-sound">Sound</button>
+    <button type="button" role="tab" id="tab-tuning" class="tab" data-v="tuning" aria-controls="pane-tuning">Tuning</button>
+    <button type="button" role="tab" id="tab-shifter" class="tab" data-v="shifter" aria-controls="pane-shifter">Pitch shifter</button>
   </div>
 
-  <dialog id="ask" class="ask" aria-labelledby="ask-text">
-    <form method="dialog">
-      <p id="ask-text"></p>
-      <div class="actions">
-        <button type="submit" value="no" class="button" autofocus>Cancel</button>
-        <button type="submit" value="yes" id="ask-yes" class="button primary">Replace</button>
+  <main id="pane-sound" class="pane pane-sound" role="tabpanel" aria-labelledby="tab-sound">
+    <header class="head">
+      <div class="head-name">
+        <p id="patch-title" class="label">Bank 1 · A</p>
+        <h2 id="algo-title" class="big">Empty</h2>
+        <p id="patch-sub" class="sub"></p>
       </div>
-    </form>
-  </dialog>
+      <div class="head-about">
+        <p id="algo-about" class="about"></p>
+        <ol id="algo-sensors" class="sensors" aria-label="Sensors A to D"></ol>
+        <p id="algo-note" class="small note"></p>
+      </div>
+      <button type="button" id="p-export" class="key lit">Export .smp</button>
+    </header>
 
-  <footer class="colophon">
-    <p>Algorithm names and descriptions come from the SOMA TERRA user manual. Names in quotes there are SOMA's own; the others are short labels drawn from the manual's descriptions. TERRA reads the first <code>TER_B*P**.smp</code>, <code>TER_PS*N*.smp</code> or <code>TERRA_**.smp</code> it finds on the stick, so keep one file of each kind there at a time.</p>
-    <p>Based on the TERRA patch editor and file format notes by <a href="https://gitlab.com/cpacejo/terra">Chris Pacejo</a>. Not affiliated with SOMA Laboratory. Everything runs in your browser; no file leaves your computer.</p>
-  </footer>
+    <div id="empty-patch" class="blank" hidden>
+      <p>This slot is empty. TERRA skips it when you step through the bank.</p>
+      <div class="keys">
+        <button type="button" id="p-init2" class="key">Init a preset here</button>
+        <button type="button" id="p-paste2" class="key">Paste</button>
+      </div>
+    </div>
+
+    <div id="sound-fields" class="sound">
+      <section class="part part-matrix" aria-labelledby="h-algorithm">
+        <div class="part-head">
+          <h3 id="h-algorithm" class="label">Algorithm</h3>
+          <span class="hint">On TERRA: hold E and dial the triangle</span>
+          <span class="engine">
+            <span id="engine-tri"></span>
+            <button type="button" id="low-rate" class="toggle" aria-pressed="false" title="Top position. Everything plays an octave lower and slower; Echo and Reverb last twice as long."><span class="led" aria-hidden="true"></span>Low sample rate</button>
+          </span>
+        </div>
+        <div class="scroll-x">
+          <table id="matrix" class="matrix">
+            <caption class="vh">The 32 algorithms: groups across, bottom row of the triangle down.</caption>
+          </table>
+        </div>
+      </section>
+
+      <section class="part part-variation" aria-labelledby="h-variation">
+        <div class="part-head">
+          <h3 id="h-variation" class="label">Variation</h3>
+          <span class="hint">The triangle in play mode</span>
+          <span id="variation-tri" class="engine"></span>
+        </div>
+        <ul id="variation-list" class="variation-list"></ul>
+        <p id="variation-combos" class="combos"></p>
+      </section>
+
+      <section class="part part-controls" aria-labelledby="h-controls">
+        <div class="part-head">
+          <h3 id="h-controls" class="label">Knobs</h3>
+        </div>
+        <div class="bars">
+          <div class="bar-row"><label for="k-paramDecay">Param decay</label><output id="o-paramDecay" for="k-paramDecay"></output><input type="range" id="k-paramDecay" min="0" max="255"><span id="fn-paramDecay" class="fn"></span></div>
+          <div class="bar-row"><label for="k-noteDecay">Note decay</label><output id="o-noteDecay" for="k-noteDecay"></output><input type="range" id="k-noteDecay" min="0" max="255"><span id="fn-noteDecay" class="fn"></span></div>
+          <div class="bar-row"><label for="k-sea">Sea</label><output id="o-sea" for="k-sea"></output><input type="range" id="k-sea" min="0" max="255"><span id="fn-sea" class="fn"></span></div>
+          <div class="bar-row"><label for="k-sun">Sun</label><output id="o-sun" for="k-sun"></output><input type="range" id="k-sun" min="0" max="255"><span id="fn-sun" class="fn"></span></div>
+          <div class="bar-row"><label for="k-fxTime">FX time</label><output id="o-fxTime" for="k-fxTime"></output><input type="range" id="k-fxTime" min="0" max="255"><span id="fn-fxTime" class="fn"></span></div>
+          <div class="bar-row"><label for="k-fxMix">FX mix</label><output id="o-fxMix" for="k-fxMix"></output><input type="range" id="k-fxMix" min="0" max="255"><span class="fn">Dry to wet</span></div>
+        </div>
+        <div class="choices">
+          <div class="choice">
+            <span class="label" id="fx-label">Effect</span>
+            <div id="fx" class="seg sm" role="group" aria-labelledby="fx-label">
+              <button type="button" data-v="reverb">Reverb</button>
+              <button type="button" data-v="echo">Echo</button>
+            </div>
+          </div>
+          <div class="choice">
+            <span class="label" id="gyro-label">Gyro</span>
+            <div id="k-gyro" class="seg sm" role="group" aria-labelledby="gyro-label"></div>
+          </div>
+        </div>
+        <p id="fn-gyro" class="small"></p>
+      </section>
+    </div>
+  </main>
+
+  <section id="pane-tuning" class="pane pane-side" role="tabpanel" aria-labelledby="tab-tuning">
+    <header class="side-head">
+      <div>
+        <p class="label">Keyboard · sensors 1–12</p>
+        <p id="t-summary" class="sub"></p>
+      </div>
+      <button type="button" id="t-play" class="key" title="Play sensors 1–12. Keys 1–9, 0, − and = play single sensors."><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>Play</button>
+    </header>
+
+    <div id="tuning-fields">
+      <div class="picker" role="group" aria-labelledby="ks-label">
+        <div class="picker-row">
+          <span id="ks-label" class="label">Scale</span>
+          <select id="ks-set" aria-label="Scale"></select>
+          <label class="file-key key sm" for="ks-scl" title="Load a Scala .scl scale file">.scl</label>
+          <input type="file" id="ks-scl" accept=".scl,text/plain" class="vh">
+        </div>
+        <div class="picker-row">
+          <select id="ks-root" aria-label="Root note"></select>
+          <input type="number" id="ks-oct" class="num narrow" min="0" max="9" step="1" value="4" aria-label="Root octave">
+          <div id="ks-system" class="seg" role="group" aria-label="Tuning system"></div>
+          <button type="button" id="ks-apply" class="key lit">Apply</button>
+        </div>
+        <p id="ks-match" class="small match"></p>
+      </div>
+
+      <svg id="scale" class="strip" role="img" aria-label="Where the twelve sensors fall within one octave"></svg>
+
+      <div class="scroll-x">
+        <table id="tuning-table" class="rows"></table>
+      </div>
+
+      <div class="ratio" role="group" aria-labelledby="t-sel-name">
+        <div class="ratio-head"><span id="t-sel-name" class="label"></span><span class="sub">ratio</span><select id="t-ref" aria-label="Ratio to"><option value="-1">to previous</option></select></div>
+        <p id="t-self" class="small" hidden>This is the reference sensor. Pick another one, or measure against the previous sensor.</p>
+        <div id="t-ratio-fields" class="ratio-fields">
+        <input type="number" id="t-dec" class="num" step="any" min="0" aria-label="Ratio, decimal">
+        <span class="eq">=</span>
+        <input type="number" id="t-num" class="num narrow" step="1" min="1" aria-label="Ratio numerator"><span class="sep">:</span><input type="number" id="t-den" class="num narrow" step="1" min="1" aria-label="Ratio denominator">
+        <span class="eq">=</span>
+        <input type="number" id="t-lnum" class="num narrow" step="1" aria-label="Octaves numerator"><span class="sep">/</span><input type="number" id="t-lden" class="num narrow" step="1" min="1" aria-label="Octaves denominator"><span class="unit">oct</span>
+        </div>
+      </div>
+
+      <div class="tools">
+        <div class="tool">
+          <span class="label">Transpose</span>
+          <div class="seg">
+            <button type="button" id="t-oct-down" aria-label="Down an octave">−8ve</button>
+            <button type="button" id="t-down" aria-label="Down a semitone">−1</button>
+            <button type="button" id="t-up" aria-label="Up a semitone">+1</button>
+            <button type="button" id="t-oct-up" aria-label="Up an octave">+8ve</button>
+          </div>
+        </div>
+        <div class="tool">
+          <span class="label" id="t-retune-label">Retune</span>
+          <div id="t-retune" class="seg" role="group" aria-labelledby="t-retune-label"></div>
+        </div>
+        <div class="tool">
+          <span class="label"><label for="t-a4">A4</label></span>
+          <input type="number" id="t-a4" class="num" min="320" max="640" step="0.1" value="440"><span class="unit">Hz</span>
+          <button type="button" id="t-revert" class="key sm">Revert</button>
+        </div>
+      </div>
+      <p id="t-ignored" class="small warn" hidden></p>
+    </div>
+    <p id="t-empty" class="blank" hidden>No preset in this slot.</p>
+  </section>
+
+  <section id="pane-shifter" class="pane pane-side" role="tabpanel" aria-labelledby="tab-shifter">
+    <header class="side-head">
+      <div>
+        <p class="label">Pitch shifter</p>
+        <p id="sh-title" class="sub"></p>
+      </div>
+      <button type="button" id="sh-play" class="key"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>Play</button>
+      <button type="button" id="sh-export" class="key lit">Export .smp</button>
+    </header>
+
+    <div class="uses">
+      <div id="ref-tri"></div>
+      <div>
+        <p id="sh-uses"></p>
+        <button type="button" id="sh-use" class="key sm" hidden></button>
+        <p class="small">On TERRA: hold the tuning fork and H. Top three pick the bank, the bottom row the preset.</p>
+      </div>
+    </div>
+
+    <div id="shifter-fields">
+      <div class="picker" role="group" aria-labelledby="f-label">
+        <div class="picker-row">
+          <span id="f-label" class="label">Fill</span>
+          <select id="f-set" aria-label="Notes to fill in"></select>
+          <div id="f-dir" class="seg" role="group" aria-label="Direction">
+            <button type="button" data-v="1">Up</button>
+            <button type="button" data-v="-1">Down</button>
+          </div>
+        </div>
+        <div class="picker-row">
+          <div id="f-system" class="seg" role="group" aria-label="Tuning system"></div>
+          <div id="f-order" class="seg" role="group" aria-label="Order of the combinations">
+            <button type="button" data-v="held" title="Single sensors first, then pairs, threes and all four">By sensors held</button>
+            <button type="button" data-v="binary" title="Sensors read as a binary number, the lowest sensor as 1">Binary</button>
+          </div>
+          <button type="button" id="f-apply" class="key lit">Apply</button>
+        </div>
+        <p id="f-match" class="small match"></p>
+      </div>
+
+      <div class="scroll-x">
+        <table id="shifter-table" class="rows"></table>
+      </div>
+
+      <div class="ratio" role="group" aria-labelledby="s-sel-name">
+        <div class="ratio-head"><span id="s-sel-name" class="label"></span><span class="sub">interval</span></div>
+        <div class="ratio-fields">
+        <input type="number" id="s-dec" class="num" step="any" min="0" aria-label="Interval, decimal">
+        <span class="eq">=</span>
+        <input type="number" id="s-num" class="num narrow" step="1" min="1" aria-label="Interval numerator"><span class="sep">:</span><input type="number" id="s-den" class="num narrow" step="1" min="1" aria-label="Interval denominator">
+        <span class="eq">=</span>
+        <input type="number" id="s-lnum" class="num narrow" step="1" aria-label="Octaves numerator"><span class="sep">/</span><input type="number" id="s-lden" class="num narrow" step="1" min="1" aria-label="Octaves denominator"><span class="unit">oct</span>
+        </div>
+      </div>
+
+      <div class="tools">
+        <div class="tool">
+          <span class="label" id="sh-retune-label">Retune</span>
+          <div id="sh-retune" class="seg" role="group" aria-labelledby="sh-retune-label"></div>
+        </div>
+      </div>
+    </div>
+    <div id="sh-empty" class="blank" hidden>
+      <p>Empty: with this pitch shifter preset the sensors leave notes alone.</p>
+      <div class="keys"><button type="button" id="sh-init2" class="key">Init this pitch shifter</button></div>
+    </div>
+  </section>
+</div>
+
+<dialog id="ask" class="ask" aria-labelledby="ask-text">
+  <form method="dialog">
+    <p id="ask-text"></p>
+    <div class="keys">
+      <button type="submit" value="no" class="key" autofocus>Cancel</button>
+      <button type="submit" value="yes" id="ask-yes" class="key lit">Replace</button>
+    </div>
+  </form>
+</dialog>
 </body>
 </html>
